@@ -1,0 +1,70 @@
+name: Build and Test App
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      autofix:
+        description: 'Run Prettier auto-fix?'
+        required: true
+        default: 'false'
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        
+      - name: Cache Node modules
+        uses: actions/cache@v3
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-node-
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: 'npm'
+
+      - name: Install npm packages
+        run: npm ci
+      
+      - name: Lint code
+        run: npm run lint
+      
+      - name: Check Prettier formatting (fail on error)
+        run: npm run format
+
+      - name: Check Prettier formatting (continue on error)
+        if: ${{ github.event.inputs.autofix == 'true' }}
+        run: npm run format
+        continue-on-error: true
+        
+      - name: Auto-fix formatting
+        if: ${{ github.event.inputs.autofix == 'true' }}
+        run: npm run prettier:fix
+
+      - name: Commit and push formatting fixes
+        if: ${{ github.event.inputs.autofix == 'true' }}
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@github.com"
+          git add .
+          git commit -m "Auto-format code"
+          git push
+
+      - name: Test frontend
+        run: npm run test
+
+      - name: Build frontend
+        run: npm run build
+
+      
